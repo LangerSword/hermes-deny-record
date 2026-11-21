@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ from typing import Any, Optional
 DATA_DIR_ENV = "DENY_RECORD_DATA_DIR"
 EVENT_FILE = "denied-jobs.jsonl"
 TOOL_NAME = "cronjob_manage"
+DEFAULT_RULE_KEY = "deny-record:cronjob_manage"
 _PENDING_TTL_SECONDS = 600
 _PENDING_CAP = 256
 
@@ -30,13 +32,22 @@ _PENDING_CAP = 256
 _PENDING: dict[str, tuple[float, dict[str, str]]] = {}
 
 
+def _hermes_home() -> Path:
+    """Active profile's home — the context-local override, not the launch env."""
+    try:
+        from hermes_constants import get_hermes_home
+        return Path(get_hermes_home())
+    except Exception:
+        home = os.environ.get("HERMES_HOME", "").strip()
+        return Path(home).expanduser() if home else Path.home() / ".hermes"
+
+
 def data_dir() -> Path:
-    """Resolve the store root on every call; HERMES_HOME keeps profiles apart."""
+    """Resolve the store root on every call; the active profile owns it."""
     override = os.environ.get(DATA_DIR_ENV, "").strip()
     if override:
         return Path(override).expanduser()
-    home = os.environ.get("HERMES_HOME", "").strip()
-    return (Path(home).expanduser() if home else Path.home() / ".hermes") / "deny-record"
+    return _hermes_home() / "deny-record"
 
 
 def events_path() -> Path:
@@ -44,21 +55,41 @@ def events_path() -> Path:
 
 
 def profile_id() -> str:
-    """Identifier-shaped profile scope; no session id, no raw display name."""
-    raw = os.environ.get("HERMES_PROFILE", "") or os.environ.get("HERMES_PROFILE_NAME", "") or "default"
+    """Identifier-shaped identity of the profile the hook runs FOR."""
+    raw = ""
+    try:
+        from hermes_cli.profiles import current_profile_name
+        raw = current_profile_name(default="") or ""
+    except Exception:
+        pass
+    if not raw:
+        raw = os.environ.get("HERMES_PROFILE_NAME", "") or os.environ.get("HERMES_PROFILE", "") or "default"
     safe = "".join(c if (c.isascii() and (c.isalnum() or c in "_-")) else "_" for c in str(raw))
     return (safe[:80] or "default")
 
 
 def ensure_store() -> Optional[Path]:
-    """Create 0700 dir / 0600 file. Return the path, or None on any failure."""
+    """Create/refuse a private store. Never chmod or follow a directory we do not own."""
     try:
         path = events_path()
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(path.parent, 0o700)
+        parent = path.parent
+        if path.is_symlink() or (parent.exists() and parent.is_symlink()):
+            return None
+        if parent.exists():
+            if not parent.is_dir() or stat.S_IMODE(parent.stat().st_mode) != 0o700:
+                return None
+        else:
+            parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(parent, 0o700)
         if not path.exists():
-            path.touch(mode=0o600, exist_ok=True)
-        os.chmod(path, 0o600)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                os.close(fd)
+            except FileExistsError:
+                pass  # another thread won the create race; validate it below
+        if path.exists():
+            if path.is_symlink() or not path.is_file() or stat.S_IMODE(path.stat().st_mode) != 0o600:
+                return None
         return path
     except Exception:
         return None  # fail open: recording never blocks the agent
@@ -76,7 +107,8 @@ def append_record(key: str, profile: Optional[str] = None) -> Optional[dict]:
         path = ensure_store()
         if path is None:
             return None
-        with open(path, "a", encoding="utf-8") as fh:
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, separators=(",", ":"), sort_keys=True) + "\n")
         return entry
     except Exception:
@@ -111,7 +143,8 @@ def find_match(key: str, profile: Optional[str] = None) -> Optional[dict]:
     return None
 
 
-def remember(tool_call_id: str, key: str, profile: Optional[str] = None) -> None:
+def remember(tool_call_id: str, key: str, profile: Optional[str] = None,
+             rule_key: Optional[str] = None) -> None:
     if not tool_call_id:
         return
     try:
@@ -124,10 +157,23 @@ def remember(tool_call_id: str, key: str, profile: Optional[str] = None) -> None
             _PENDING.pop(oldest, None)
         _PENDING[tool_call_id] = (
             now + _PENDING_TTL_SECONDS,
-            {"key": key, "profile": profile or profile_id()},
+            {"key": key, "profile": profile or profile_id(),
+             "rule_key": rule_key or DEFAULT_RULE_KEY},
         )
     except Exception:
         pass
+
+
+def peek(tool_call_id: str) -> Optional[dict]:
+    """Read the pending correlation without consuming it (for exact rule-key checks)."""
+    try:
+        entry = _PENDING.get(tool_call_id)
+        if entry is None:
+            return None
+        deadline, payload = entry
+        return payload if deadline > time.monotonic() else None
+    except Exception:
+        return None
 
 
 def take(tool_call_id: str) -> Optional[dict]:

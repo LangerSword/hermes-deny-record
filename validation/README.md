@@ -5,12 +5,13 @@ Commands were run from `/home/lakshaya/projects/hermes-deny-record`.
 
 | Check | Command | Exit | Result |
 |---|---|---|---|
-| Unit tests | `python3 -m unittest discover -s tests -v` | 0 | 8 tests, OK (handoff scenarios 1–4 included) |
+| Unit tests | `python3 -m unittest discover -s tests -v` | 0 | 16 tests, OK (handoff scenarios 1–4 plus adversarial regressions) |
+| Adversarial probes | `python3 adversarial_probe.py` | 0 | 15 probes, 0 findings (torn JSONL, symlinks, profile scope, non-create actions, material fields, concurrency) |
 | Standalone hook smoke | `python3 smoke_load.py` | 0 | `SMOKE_OK: register + both hooks dispatched; 1 record; renamed/24h match; CLI untouched` |
 | Plugin validation | `hermes plugins validate /home/lakshaya/projects/hermes-deny-record` | 0 | `Validation passed.` — security scan safe, declared hooks match registrations |
 | Plugin doctor | `hermes plugins doctor /home/lakshaya/projects/hermes-deny-record` | 0 | `OK: runtime discovery, manifest parsing, import, and registration passed`; 0 tools, 2 hooks |
 
-Raw output: `tests.txt`, `smoke.txt`, `validate.txt`, `doctor.txt`.
+Raw output: `tests.txt`, `probes.txt`, `smoke.txt`, `validate.txt`, `doctor.txt`.
 
 ## Not observed (do not read as verified)
 

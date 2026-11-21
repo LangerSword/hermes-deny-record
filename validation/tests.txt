@@ -4,12 +4,22 @@ test_2_genuinely_new_job_passes_clean (test_deny_record.DenyRecordTests.test_2_g
 test_3_direct_cli_cron_add_untouched (test_deny_record.DenyRecordTests.test_3_direct_cli_cron_add_untouched)
 `hermes cron add` is not an agent tool call; no hook fires for it. ... ok
 test_4_reask_carries_denial_date (test_deny_record.DenyRecordTests.test_4_reask_carries_denial_date) ... ok
+test_adversarial_long_values_do_not_collide (test_deny_record.DenyRecordTests.test_adversarial_long_values_do_not_collide) ... ok
+test_adversarial_only_exact_rule_key_attributed (test_deny_record.DenyRecordTests.test_adversarial_only_exact_rule_key_attributed) ... ok
+test_adversarial_rule_key_is_per_call (test_deny_record.DenyRecordTests.test_adversarial_rule_key_is_per_call)
+A stable grain would let [a]lways permanently bypass the annotation. ... ok
+test_core_parser_mapping (test_deny_record.DenyRecordTests.test_core_parser_mapping)
+When main's parser is importable, its three kinds become stable keys. ... ok
+test_core_schedule_equivalence (test_deny_record.DenyRecordTests.test_core_schedule_equivalence) ... ok
 test_fail_open_when_store_unwritable (test_deny_record.DenyRecordTests.test_fail_open_when_store_unwritable) ... ok
+test_material_fields_change_key (test_deny_record.DenyRecordTests.test_material_fields_change_key) ... ok
+test_non_create_actions_not_annotated (test_deny_record.DenyRecordTests.test_non_create_actions_not_annotated) ... ok
 test_privacy_permissions_and_record_shape (test_deny_record.DenyRecordTests.test_privacy_permissions_and_record_shape) ... ok
 test_smart_or_timeout_denial_not_recorded (test_deny_record.DenyRecordTests.test_smart_or_timeout_denial_not_recorded) ... ok
+test_symlinked_store_refused_without_chmod (test_deny_record.DenyRecordTests.test_symlinked_store_refused_without_chmod) ... ok
 test_unrelated_denial_does_not_consume_pending (test_deny_record.DenyRecordTests.test_unrelated_denial_does_not_consume_pending) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.003s
+Ran 16 tests in 0.017s
 
 OK

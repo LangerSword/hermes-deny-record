@@ -17,7 +17,10 @@ except ImportError:
     import record  # type: ignore[no-redef]
 
 _RULE_KEY = "deny-record:cronjob_manage"
-_PATTERN_PREFIX = "plugin_rule:" + _RULE_KEY
+# Hermes passes pattern_key=f"plugin_rule:{rule_key}" for a plugin escalation.
+# The expected rule_key is stored per pending tool call, so a denial is only
+# attributed to us when its key matches that exact call. A startswith() check
+# or an empty key would let an impostor rule steal a denial.
 
 
 def post_approval_response(
@@ -37,13 +40,16 @@ def post_approval_response(
             return None
         if str(decided_by or "").strip().lower() == "aux_llm":
             return None  # smart/guardrail denial is not a user denial
-        keys = list(pattern_keys or [])
-        if pattern_key and not str(pattern_key).startswith(_PATTERN_PREFIX):
-            if not any(str(k).startswith(_PATTERN_PREFIX) for k in keys):
-                return None
-        pending = record.take(tool_call_id)
+        candidates = [str(k) for k in ([pattern_key] if pattern_key else [])]
+        candidates += [str(k) for k in (pattern_keys or []) if k]
+        pending = record.peek(tool_call_id)
         if pending is None:
             return None  # CLI/user path or an unrelated approval: untouched
+        expected = pending.get("rule_key") or _RULE_KEY
+        accepted = {f"plugin_rule:{expected}", expected}
+        if not any(k in accepted for k in candidates):
+            return None
+        record.take(tool_call_id)
         record.append_record(pending["key"], pending.get("profile"))
     except Exception:
         return None  # fail open, never block the agent

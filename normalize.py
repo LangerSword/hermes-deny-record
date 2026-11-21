@@ -10,8 +10,9 @@ Nothing raw is written to disk: only a digest of schedule + target.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 _MULTIPLIERS = {"m": 1, "h": 60, "d": 1440}
@@ -25,10 +26,49 @@ _WEEKDAYS = {
 }
 _CLOCK_RE = re.compile(r"^(\d{1,2})(?::(\d{2}))?(am|pm)?$")
 
-# Only these whitelisted fields feed the target hash. No free-form user message
-# text is ever stored; a digest of the job target is the "what/who" identifier.
-_WHAT_FIELDS = ("prompt", "task", "command", "message", "job")
-_WHO_FIELDS = ("deliver_to", "to", "channel", "session_key", "delivery")
+
+# Display-only or already-canonicalized fields: a rename or a change of
+# schedule phrasing must not change the key (the canonical schedule is part
+# of build_key). Every other argument is material.
+_DISPLAY_FIELDS = frozenset({"name", "display_name", "title", "schedule", "when"})
+
+
+_WEEKDAY_TOKENS = {
+    "sun": "0", "sunday": "0", "mon": "1", "monday": "1", "tue": "2", "tuesday": "2",
+    "wed": "3", "wednesday": "3", "thu": "4", "thursday": "4", "fri": "5", "friday": "5",
+    "sat": "6", "saturday": "6",
+}
+
+
+def _cron_expr(expr: Any) -> str:
+    """Main returns raw cron text; collapse whitespace and named weekdays."""
+    fields = " ".join(str(expr).strip().lower().split()).split(" ")
+    if len(fields) == 5:
+        fields[-1] = ",".join(
+            _WEEKDAY_TOKENS.get(part.strip(" ,"), part.strip(" ,"))
+            for part in fields[-1].split(",")
+        )
+    return "cron:" + " ".join(fields)
+
+
+def _core_canonical(schedule: str) -> Optional[str]:
+    """Ask main's parser when available; the fallback below is only for standalone use."""
+    try:
+        from cron.jobs import parse_schedule
+        parsed = parse_schedule(schedule)
+        kind = parsed.get("kind")
+        if kind == "interval":
+            return f"interval:{int(parsed.get('minutes', 0))}"
+        if kind == "cron":
+            return _cron_expr(parsed.get("expr", ""))
+        if kind == "once" and parsed.get("run_at"):
+            moment = datetime.fromisoformat(str(parsed["run_at"]))
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            return "once:" + moment.astimezone(timezone.utc).isoformat()
+    except Exception:
+        return None
+    return None
 
 
 def _digest(text: str, length: int = 16) -> str:
@@ -45,6 +85,11 @@ def _duration_minutes(value: str) -> int:
 
 
 def _clock(text: str) -> Optional[tuple[int, int]]:
+    word = text.strip().lower().replace(" ", "")
+    if word == "noon":
+        return 12, 0
+    if word == "midnight":
+        return 0, 0
     match = _CLOCK_RE.match(text.strip().lower().replace(" ", ""))
     if match is None:
         return None
@@ -61,18 +106,27 @@ def _clock(text: str) -> Optional[tuple[int, int]]:
 
 
 def _natural_cron(rest: str) -> Optional[str]:
-    """``monday 9am`` / ``weekdays at 9am`` -> cron expression (same as main)."""
+    """``monday 9am`` / ``weekdays at noon`` / ``mon and wed at 9am`` -> cron."""
     text = rest.strip().lower().replace(" at ", " ")
     parts = text.split()
     if len(parts) < 2:
         return None
-    day = _WEEKDAYS.get(parts[0])
-    if day is None:
+    clock: Optional[tuple[int, int]] = None
+    day_words: list[str] = []
+    for tail in range(1, min(4, len(parts)) + 1):
+        candidate = _clock(" ".join(parts[-tail:]))
+        if candidate is not None:
+            clock = candidate
+            day_words = parts[:-tail]
+            break
+    if clock is None or not day_words:
         return None
-    clock = _clock(" ".join(parts[1:]))
-    if clock is None:
+    tokens = [t.strip(" ,") for t in " ".join(day_words).replace(" and ", " ").replace(",", " ").split()]
+    days = [_WEEKDAYS.get(t) for t in tokens]
+    if not days or any(day is None for day in days):
         return None
-    return f"{clock[1]} {clock[0]} * * {day}"
+    day_expr = ",".join(dict.fromkeys(days)) if len(days) > 1 else days[0]
+    return f"{clock[1]} {clock[0]} * * {day_expr}"
 
 
 def canonical_schedule(schedule: Any) -> str:
@@ -80,6 +134,9 @@ def canonical_schedule(schedule: Any) -> str:
     if not isinstance(schedule, str) or not schedule.strip():
         return "unknown:none"
     raw = schedule.strip()
+    core = _core_canonical(raw)
+    if core is not None:
+        return core
     text = raw.lower()
     every = text.startswith("every ")
     rest = raw[6:].strip() if every else text
@@ -93,10 +150,13 @@ def canonical_schedule(schedule: Any) -> str:
             return f"unknown:{_digest(raw)}"
     fields = raw.split()
     if len(fields) >= 5 and all(re.match(r"^[A-Za-z\d*\-,\/]+$", f) for f in fields[:5]):
-        return "cron:" + " ".join(f.lower() for f in fields[:6])
+        return _cron_expr(" ".join(f.lower() for f in fields[:6]))
     if "T" in raw or re.match(r"^\d{4}-\d{2}-\d{2}", raw):
         try:
-            return "once:" + datetime.fromisoformat(raw).isoformat()
+            moment = datetime.fromisoformat(raw)
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            return "once:" + moment.astimezone(timezone.utc).isoformat()
         except ValueError:
             return f"unknown:{_digest(raw)}"
     if text.startswith("in "):
@@ -111,15 +171,16 @@ def canonical_schedule(schedule: Any) -> str:
 
 
 def target_token(args: dict[str, Any]) -> str:
-    """Identifier-shaped digest of the job's what/who; name/display excluded."""
-    chunks: list[str] = []
-    for field in _WHAT_FIELDS + _WHO_FIELDS:
-        value = args.get(field)
-        if isinstance(value, (str, int, float, bool)) and value != "":
-            chunks.append(f"{field}={str(value)[:512]}")
-    if not chunks:
-        chunks.append("target=none")
-    return "id_" + _digest("|".join(sorted(chunks)), 20)
+    """Identifier-shaped digest of every material argument; name/display excluded."""
+    if not isinstance(args, dict):
+        args = {}
+    material = {str(k): v for k, v in args.items() if str(k) not in _DISPLAY_FIELDS}
+    try:
+        blob = json.dumps(material, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False, default=str)
+    except Exception:
+        blob = repr(sorted((str(k), str(v)) for k, v in material.items()))
+    return "id_" + _digest(blob, 20)
 
 
 def build_key(args: dict[str, Any]) -> str:

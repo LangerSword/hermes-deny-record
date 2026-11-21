@@ -1,0 +1,15 @@
+PROBE rule_key_not_constant rule_key='deny-record:cronjob_manage:adv-const'; a stable plugin_rule key makes [a]lways permanently bypass the annotation
+PROBE mixed_pattern_keys_no_false_record records=0; a denial of another rule was attributed to ours
+PROBE empty_pattern_key_no_record records=0; empty rule metadata accepted as our denial
+PROBE prefix_collision_no_record records=0; startswith() accepted an impostor rule key
+PROBE torn_jsonl_tolerated valid_records=1
+PROBE symlink_data_dir_no_perm_clobber outside_dir_mode 0o755 -> 0o755 record=None
+PROBE hostile_profile_identifier_shaped profile='______etc_userdb__XXXXXXXXXXXXXXXXXXXXXX' len=80
+PROBE long_prompt_no_key_collision target_token=id_fc6d823a8b1ce38c5002; values differing after 512 chars collide
+PROBE nested_secret_not_stored raw='{"key":"dr_f88ddfc3afdf8217641b","profile":"______etc_userdb__XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX","tool":"cronjob_manage","ts":"2026'
+PROBE expired_pending_no_record records=0
+PROBE pending_cap_holds pending=256 cap=256
+PROBE concurrent_append_integrity valid_lines=40 errors=0
+PROBE contextvar_scope_skipped core modules unavailable: No module named 'hermes_constants'
+PROBE non_create_action_untouched list/run/pause/remove/update all None
+PROBE material_fields_in_key base=dr_ddf2b4c3adf64d7e48ae variants=['dr_0650a61f52983ce54006', 'dr_7200fbf7fb519c432a6a', 'dr_5ea2b5da7cbcae45e214', 'dr_a70c6ac97db350615216']

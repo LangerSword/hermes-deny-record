@@ -23,11 +23,16 @@ TOOL_NAME = "cronjob_manage"
 def match_context(tool_name: str = "", args: Optional[dict] = None, source: str = "agent") -> Optional[dict]:
     """Return the prior denial for an agent job proposal, else None.
 
-    ``source`` is explicit so a direct CLI command (``hermes cron add``) can be
-    proven untouched: it is not an agent tool call and never reaches this seam.
+    ``source`` is accepted for compatibility; the host does not pass it, so the
+    real guarantee is that a direct CLI command never reaches a tool hook.
     """
+    # The host's pre_tool_call dispatcher does not pass a `source` kwarg, so this
+    # default is compatibility only, not a security boundary. Direct CLI
+    # commands never reach a tool hook at all.
     if source != "agent" or tool_name != TOOL_NAME or not isinstance(args, dict):
         return None
+    if str(args.get("action") or "create").strip().lower() != "create":
+        return None  # list/run/pause/etc. are not job proposals
     key = normalize.build_key(args)
     return record.find_match(key)
 
@@ -44,12 +49,17 @@ def pre_tool_call(
         prior = match_context(tool_name, args, source)
         if not isinstance(args, dict) or source != "agent" or tool_name != TOOL_NAME:
             return None
+        if str(args.get("action") or "create").strip().lower() != "create":
+            return None  # never annotate list/run/update/pause/etc.
         key = normalize.build_key(args)
-        record.remember(tool_call_id, key)
+        # Scope the [a]lways allowlist grain to this call: a stable rule_key would
+        # let one "always" click permanently skip this card, hiding future notes.
+        rule_key = f"{RULE_KEY}:{tool_call_id}" if tool_call_id else f"{RULE_KEY}:anonymous"
+        record.remember(tool_call_id, key, rule_key=rule_key)
         message = "Approve this scheduled job?"
         if prior is not None:
             when = str(prior.get("ts", ""))[:10] or "an earlier date"
             message = f"Approve this scheduled job? Note: you denied a similar job on {when}. Proceed?"
-        return {"action": "approve", "message": message, "rule_key": RULE_KEY}
+        return {"action": "approve", "message": message, "rule_key": rule_key}
     except Exception:
         return None  # fail open: no directive, agent proceeds normally

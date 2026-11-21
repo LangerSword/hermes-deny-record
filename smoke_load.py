@@ -43,10 +43,10 @@ assert all(callable(fn) for fn in ctx.hooks.values())
 args = {"action": "create", "schedule": "every 1d", "name": "nightly", "prompt": "private text"}
 first = ctx.hooks["pre_tool_call"](
     tool_name="cronjob_manage", args=args, tool_call_id="smoke-1", source="agent")
-assert first and first["action"] == "approve" and first["rule_key"] == "deny-record:cronjob_manage"
+assert first and first["action"] == "approve" and first["rule_key"].startswith("deny-record:cronjob_manage:")
 assert "denied" not in first["message"]
 ctx.hooks["post_approval_response"](
-    choice="deny", pattern_key="plugin_rule:deny-record:cronjob_manage",
+    choice="deny", pattern_key="plugin_rule:" + first["rule_key"],
     tool_call_id="smoke-1", surface="cli")
 assert len(record.read_records()) == 1, "denial was not recorded by the real hook"
 assert "private text" not in record.events_path().read_text(encoding="utf-8")
