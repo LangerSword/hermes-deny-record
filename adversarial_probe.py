@@ -180,7 +180,6 @@ def probe_contextvar_home_and_profile():
     saved = os.environ.pop("DENY_RECORD_DATA_DIR", None)
     try:
         import hermes_constants
-        import hermes_cli.profiles as profiles
     except Exception as exc:
         say(True, "contextvar_scope_skipped", f"core modules unavailable: {exc}")
         return

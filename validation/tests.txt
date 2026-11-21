@@ -20,6 +20,6 @@ test_symlinked_store_refused_without_chmod (test_deny_record.DenyRecordTests.tes
 test_unrelated_denial_does_not_consume_pending (test_deny_record.DenyRecordTests.test_unrelated_denial_does_not_consume_pending) ... ok
 
 ----------------------------------------------------------------------
-Ran 16 tests in 0.017s
+Ran 16 tests in 0.009s
 
 OK

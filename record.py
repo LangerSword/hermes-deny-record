@@ -30,6 +30,13 @@ _PENDING_CAP = 256
 
 # tool_call_id -> (monotonic expiry, normalized record fields without ts)
 _PENDING: dict[str, tuple[float, dict[str, str]]] = {}
+_CTX: Any = None  # bound at register(); the host context is the profile source
+
+
+def bind_context(ctx: Any) -> None:
+    """Keep the plugin host context for profile identity (no private core imports)."""
+    global _CTX
+    _CTX = ctx
 
 
 def _hermes_home() -> Path:
@@ -58,10 +65,10 @@ def profile_id() -> str:
     """Identifier-shaped identity of the profile the hook runs FOR."""
     raw = ""
     try:
-        from hermes_cli.profiles import current_profile_name
-        raw = current_profile_name(default="") or ""
+        if _CTX is not None:
+            raw = str(getattr(_CTX, "profile_name", "") or "")
     except Exception:
-        pass
+        raw = ""
     if not raw:
         raw = os.environ.get("HERMES_PROFILE_NAME", "") or os.environ.get("HERMES_PROFILE", "") or "default"
     safe = "".join(c if (c.isascii() and (c.isalnum() or c in "_-")) else "_" for c in str(raw))
