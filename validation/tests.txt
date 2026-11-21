@@ -1,0 +1,15 @@
+test_1_same_job_new_display_string_matches (test_deny_record.DenyRecordTests.test_1_same_job_new_display_string_matches)
+'every 1d' denied, 'every 24h' proposed -> same key, context surfaces. ... ok
+test_2_genuinely_new_job_passes_clean (test_deny_record.DenyRecordTests.test_2_genuinely_new_job_passes_clean) ... ok
+test_3_direct_cli_cron_add_untouched (test_deny_record.DenyRecordTests.test_3_direct_cli_cron_add_untouched)
+`hermes cron add` is not an agent tool call; no hook fires for it. ... ok
+test_4_reask_carries_denial_date (test_deny_record.DenyRecordTests.test_4_reask_carries_denial_date) ... ok
+test_fail_open_when_store_unwritable (test_deny_record.DenyRecordTests.test_fail_open_when_store_unwritable) ... ok
+test_privacy_permissions_and_record_shape (test_deny_record.DenyRecordTests.test_privacy_permissions_and_record_shape) ... ok
+test_smart_or_timeout_denial_not_recorded (test_deny_record.DenyRecordTests.test_smart_or_timeout_denial_not_recorded) ... ok
+test_unrelated_denial_does_not_consume_pending (test_deny_record.DenyRecordTests.test_unrelated_denial_does_not_consume_pending) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.003s
+
+OK

@@ -1,0 +1,7 @@
+name: deny-record
+version: "0.1.0"
+description: "Phase 1: when the user denies an agent cronjob_manage approval, record the normalized when/what/who; when the agent proposes a matching job again, surface a 'you denied a similar job on <date>' note on the approval card. Observer/annotation only — never blocks, never gates the user's own `hermes cron` commands. No message content, no session ids, no network."
+author: "local build for Lakshaya review"
+provides_hooks:
+  - pre_tool_call
+  - post_approval_response

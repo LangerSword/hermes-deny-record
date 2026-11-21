@@ -1,0 +1,4 @@
+Plugin Doctor: /home/lakshaya/projects/hermes-deny-record
+  manifest: deny-record 0.1.0 (standalone)
+  OK: runtime discovery, manifest parsing, import, and registration passed
+  registrations: 0 tool(s), 2 hook(s)

@@ -1,0 +1,1 @@
+SMOKE_OK: register + both hooks dispatched; 1 record; renamed/24h match; CLI untouched
